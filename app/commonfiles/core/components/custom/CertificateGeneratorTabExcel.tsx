@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Upload, FileSpreadsheet, Download, Loader2, AlertCircle, CheckCircle, FileText, RotateCcw, Image as ImageIcon } from 'lucide-react';
 import { createClientSupabaseClient } from '../../lib/supabase';
 import { useSupabase } from '../../providers/SupabaseProvider';
+import { getExtraLineError } from './certificateRules';
 
 interface ExcelRow {
   "Company Name"?: string;
@@ -379,6 +380,12 @@ export default function CertificateGeneratorTabExcel() {
       processed.errors.push('Company Name/Client Name is required');
     }
 
+    // Extra Line is mandatory for ISO 22000 and ISO/IEC 27001
+    const extraLineError = getExtraLineError(processed.isoStandard, processed.extraLine);
+    if (extraLineError) {
+      processed.errors.push(extraLineError);
+    }
+
     // Set default values for missing fields
     if (!processed.address) processed.address = 'N/A';
     if (!processed.isoStandard) processed.isoStandard = 'N/A';
@@ -390,7 +397,7 @@ export default function CertificateGeneratorTabExcel() {
     if (!processed.logo) processed.logo = '';
 
     // Row is valid if it has a name
-    processed.isValid = !!processed.name;
+    processed.isValid = !!processed.name && processed.errors.length === 0;
 
     return processed;
   };
@@ -987,6 +994,18 @@ export default function CertificateGeneratorTabExcel() {
       setProgress({current: 0, total: 1, stage: 'Parsing Excel file'});
       const parsedData = await parseExcelFile(excelFile);
       setParsedRows(parsedData.rows);
+
+      // Block BEFORE any client/draft is created if a mandatory Extra Line is missing
+      // (ISO 22000 / ISO/IEC 27001), so nothing is half-processed.
+      const extraLineRows = parsedData.rows.filter(r => getExtraLineError(r.isoStandard, r.extraLine));
+      if (extraLineRows.length > 0) {
+        const details = extraLineRows
+          .slice(0, 5)
+          .map(r => `• ${r.name || 'Unnamed row'} (${r.isoStandard}): Extra Line is required`)
+          .join('\n');
+        setError(`${extraLineRows.length} row(s) are missing the mandatory Extra Line. Please fix the Excel and try again.\n${details}${extraLineRows.length > 5 ? `\n…and ${extraLineRows.length - 5} more` : ''}`);
+        return;
+      }
       
       // 2. Process each row (create clients and drafts)
       const results = await processExcelRows(parsedData.rows);
@@ -1060,7 +1079,7 @@ export default function CertificateGeneratorTabExcel() {
         <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-md">
           <div className="flex items-center gap-2 text-red-700">
             <AlertCircle className="h-5 w-5" />
-            <span>{error}</span>
+            <span className="whitespace-pre-line">{error}</span>
           </div>
         </div>
       )}
