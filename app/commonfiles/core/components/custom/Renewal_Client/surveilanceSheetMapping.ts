@@ -61,6 +61,7 @@ export const FIELD_MAPPINGS_SURV: Record<string, FieldMapping> = {
   'surv ncr rca acceptance':             { extColumn: 'surv_auditor_accepted_date__a',   kind: 'date' },
   'surv audit report':                   { extColumn: 'surv_report_sent_date__a',        kind: 'date' },
   'surv tech findings':                  { extColumn: 'surv_tech_findings_date__a',      kind: 'date' },
+  'surv tech review':                    { extColumn: 'surv_tech_findings_date__a',      kind: 'date' }, // real sheet's label
   'surv tech review checklist':          { extColumn: 'surv_tech_findings_file__a',      kind: 'file' }, // Not a date; file upload
   'surv tech review findings':           { extColumn: 'surv_tech_findings_notes__a',     kind: 'text' },
   'cdc':                                 { extColumn: 'cdc_date__a',                     kind: 'date' },
@@ -80,9 +81,8 @@ export const FIELD_MAPPINGS_SURV: Record<string, FieldMapping> = {
   'scope':                               { extColumn: 'scope__a',                        kind: 'text' },
   'iaf code':                            { extColumn: 'iaf_code__a',                     kind: 'text' },
   'no of empl':                          { extColumn: 'no_of_employees__a',              kind: 'text' },
-  // 'total mandays' and 'surveillance 1 mandays' are the same figure per this
-  // sheet's actual layout — both point at the one surv_mandays__a column.
-  'total mandays':                       { extColumn: 'surv_mandays__a',                 kind: 'text' },
+  // 'total mandays' is the initial-certification total (Stg 1 + Stg 2), a different
+  // figure from this visit's mandays in the real sheet (8 vs 3) — deliberately unmapped.
   'surv mandays':                        { extColumn: 'surv_mandays__a',                 kind: 'text' },
   'surveillance 1 mandays':              { extColumn: 'surv_mandays__a',                 kind: 'text' },
   'auditor team':                        { extColumn: 'auditor_team__a',                 kind: 'text' },
@@ -105,34 +105,12 @@ export const FIELD_MAPPINGS_SURV: Record<string, FieldMapping> = {
   'soa date':                            { extColumn: 'soa_date__a',                     kind: 'text' }, // TEXT not DATE — manual, no status implication
 };
 
-// Wide-table metadata columns only (Section A wide table: row 0 headers, row 1 data).
-// Deliberately excludes date columns that also appear in the vertical list — when both
-// are present, vertical list is the source of truth (same decision as External Client, 9b).
-export const WIDE_TABLE_MAPPINGS_SURV: Record<string, FieldMapping> = {
-  'company name':              FIELD_MAPPINGS_SURV['company name'],
-  'standard':                  FIELD_MAPPINGS_SURV['standard'],
-  'certificate no':            FIELD_MAPPINGS_SURV['certificate no'],
-  'country':                   FIELD_MAPPINGS_SURV['country'],
-  'address':                   FIELD_MAPPINGS_SURV['address'],
-  'scope':                     FIELD_MAPPINGS_SURV['scope'],
-  'iaf code':                  FIELD_MAPPINGS_SURV['iaf code'],
-  'no of empl':                FIELD_MAPPINGS_SURV['no of empl'],
-  'total mandays':             FIELD_MAPPINGS_SURV['total mandays'],
-  'surv mandays':              FIELD_MAPPINGS_SURV['surv mandays'],
-  'surveillance 1 mandays':    FIELD_MAPPINGS_SURV['surveillance 1 mandays'],
-  'auditor team':              FIELD_MAPPINGS_SURV['auditor team'],
-  'surv audit date':           FIELD_MAPPINGS_SURV['surv audit date'],
-  'surv auditor':              FIELD_MAPPINGS_SURV['surv auditor'],
-  'surv la':                   FIELD_MAPPINGS_SURV['surv la'],
-  'surv tech reviewer':        FIELD_MAPPINGS_SURV['surv tech reviewer'],
-  'surv cdc':                  FIELD_MAPPINGS_SURV['surv cdc'],
-  'director name':             FIELD_MAPPINGS_SURV['director name'],
-  'application reviewer':      FIELD_MAPPINGS_SURV['application reviewer'],
-  'application reviewer name': FIELD_MAPPINGS_SURV['application reviewer name'],
-  'appl reviewr name':         FIELD_MAPPINGS_SURV['appl reviewr name'],
-  'food category':             FIELD_MAPPINGS_SURV['food category'],
-  'soa date':                  FIELD_MAPPINGS_SURV['soa date'],
-};
+// Wide-table columns (row 0 headers, row 1 data) — metadata AND the milestone date
+// headings, since the real business sheet carries every date as a column heading.
+// If a vertical list below also repeats a label, the vertical value (parsed later) wins.
+export const WIDE_TABLE_MAPPINGS_SURV: Record<string, FieldMapping> = Object.fromEntries(
+  Object.entries(FIELD_MAPPINGS_SURV).filter(([, mapping]) => mapping.kind !== 'file'),
+);
 
 // Status progression for Surveillance 1 (13 statuses total).
 // Mirrors RenewalWorkflowBar.tsx's STAGES order (Sprint 3).
@@ -167,9 +145,31 @@ export function parseFlexibleDate(raw: any): string | null {
   }
   const s = String(raw ?? '').trim();
   if (!s || s.startsWith('#')) return null; // blank, or an Excel error value (#REF!, #N/A, #VALUE!, ...)
+  const parts = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  const dayFirst = /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/.exec(s);
+  if (parts || dayFirst) {
+    const [y, m, d] = parts ? [+parts[1], +parts[2], +parts[3]] : [+dayFirst![3], +dayFirst![2], +dayFirst![1]];
+    const checked = new Date(y, m - 1, d);
+    return checked.getFullYear() === y && checked.getMonth() === m - 1 && checked.getDate() === d
+      ? toIsoDateString(y, m, d) : null;
+  }
   const d = new Date(s);
   if (isNaN(d.getTime())) return null;
   return toIsoDateString(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+
+// Preview only; the import RPC re-checks the locked record before writing.
+export function getSurveillanceImportStatus(rows: ParsedRow[], currentStatus: string | null): string | null {
+  const legacyRanks: Record<string, number> = { Audit_Plan_Sent: 3, Audit_Plan_Accepted: 4, Renewal_Complete: 12 };
+  let current = currentStatus ? SURV_STAGE_PROGRESSION.findIndex(s => s.status === currentStatus) : -1;
+  if (currentStatus && current === -1) {
+    if (!(currentStatus in legacyRanks)) return null; // includes suspension/withdrawal and future statuses
+    current = legacyRanks[currentStatus];
+  }
+  const columns = new Set(rows.filter(r => r.value && r.mapping.kind === 'date').map(r => r.mapping.extColumn));
+  let implied = -1;
+  SURV_STAGE_PROGRESSION.forEach((stage, i) => { if (columns.has(stage.column)) implied = i; });
+  return implied > current ? SURV_STAGE_PROGRESSION[implied].status : null;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -203,12 +203,12 @@ export function parseSummaryWorkbookRows(sheetRows: any[][]): ParsedRow[] {
   // Wide-table pass: row 0 as headers, row 1 as the single data row
   const headerRow = sheetRows[0] || [];
   const dataRow = sheetRows[1] || [];
-  let wideTableDetected = false;
+  // A vertical "Company Name | Acme" row is not a wide-table header.
+  const wideTableDetected = headerRow.filter(cell => WIDE_TABLE_MAPPINGS_SURV[normalizeLabel(cell)]).length >= 2;
 
-  headerRow.forEach((cell, colIdx) => {
+  if (wideTableDetected) headerRow.forEach((cell, colIdx) => {
     const label = normalizeLabel(cell);
     if (label && WIDE_TABLE_MAPPINGS_SURV[label]) {
-      wideTableDetected = true;
       const mapping = WIDE_TABLE_MAPPINGS_SURV[label];
       const rawValue = String(dataRow[colIdx] ?? '').trim();
 
@@ -268,7 +268,7 @@ export function parseSummaryWorkbookRows(sheetRows: any[][]): ParsedRow[] {
       value = null;
     }
 
-    if (value !== null || rawValue === '') {
+    if (mapping.kind !== 'file') {
       parsed.push({
         label: labelRaw.charAt(0).toUpperCase() + labelRaw.slice(1),
         mapping,
