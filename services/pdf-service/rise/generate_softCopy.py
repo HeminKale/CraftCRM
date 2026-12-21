@@ -2,6 +2,7 @@ from docx import Document
 import fitz  # PyMuPDF
 from typing import Dict
 from .font_utils import calculate_optimal_font_size_with_line_breaks
+from .script_support import ScriptFont, has_cjk, insert_mixed_text, prepare_cjk_text, normalize_cjk_text, finalize_document
 import unidecode
 import ftfy
 import chardet
@@ -29,6 +30,9 @@ def parse_excel_font_size(value):
 
 def safe_insert_text(page, position, text, **kwargs):
     """Safely insert text handling Unicode characters that might cause ByteString errors."""
+    if has_cjk(text):
+        # Chinese/Japanese/Korean: Times fonts have no such glyphs, draw those runs with a CJK font
+        return insert_mixed_text(page, position, text, safe_insert_text, **kwargs)
     try:
         # 🔍 DEBUG: Analyze text at start
         # Check for any apostrophe-like character (regular apostrophe or smart quotes)
@@ -272,7 +276,7 @@ def _font_obj(resolved_font: Dict[str, str | None]):
     """Create font object from resolved font dict."""
     if resolved_font["fontfile"]:
         return fitz.Font(file=resolved_font["fontfile"])
-    return fitz.Font(fontname=resolved_font["fontname"])
+    return ScriptFont(fontname=resolved_font["fontname"])
 
 # ISO Standards Mapping - Convert short names to full versions with years
 ISO_STANDARDS_MAPPING = {
@@ -497,7 +501,7 @@ def get_iso_standard_code(iso_standard: str) -> str:
 
 def get_text_height(text: str, fontsize: float, fontname: str, max_width: float) -> float:
     """Estimate the height of a text block when wrapped to fit max_width."""
-    font = fitz.Font(fontname=fontname)
+    font = ScriptFont(fontname=fontname)
     words = text.split()
     lines = []
     current_line = ""
@@ -711,6 +715,12 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
         Dict containing success status and overflow warnings
     """
     
+    # CJK support: let Chinese/Japanese text wrap (helper spaces are removed again when drawn)
+    values = dict(values)
+    for _key in ("Company Name", "Address", "Scope", "Extra Line"):
+        if isinstance(values.get(_key), str):
+            values[_key] = prepare_cjk_text(values[_key])
+
     def map_to_printable_template(template_type: str) -> str:
         """Map softcopy template types to printable template names."""
         mapping = {
@@ -876,7 +886,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                 continue
                 
             # Calculate text width
-            font_obj = fitz.Font(fontname=font_name)
+            font_obj = ScriptFont(fontname=font_name)
             text_width = font_obj.text_length(segment_text, font_size)
             
             # Check if we need to wrap (if max_width is specified)
@@ -1136,7 +1146,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
     # Optional: Validate that the font is actually available
     def _assert_valid_fontname(name: str):
         try:
-            _ = fitz.Font(fontname=name)
+            _ = ScriptFont(fontname=name)
         except Exception as e:
             raise RuntimeError(f"Font alias '{name}' is not available: {e}")
     
@@ -1377,7 +1387,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                 
                 while company_font_size >= 8:  # Minimum font size
                     # Check if entire company name fits in one line at current font size
-                    font_obj = fitz.Font(fontname=fontname)
+                    font_obj = ScriptFont(fontname=fontname)
                     text_width = font_obj.text_length(company_text, company_font_size)
                     
                     if text_width <= rect.width - 10:  # Leave margin
@@ -1411,7 +1421,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                         
                         for word in words:
                             test_line = current_line + (" " if current_line else "") + word
-                            font_obj = fitz.Font(fontname=fontname)
+                            font_obj = ScriptFont(fontname=fontname)
                             if font_obj.text_length(test_line, company_font_size) <= rect.width - 10:  # Leave margin
                                 current_line = test_line
                             else:
@@ -1728,7 +1738,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
 
                     for word in words:
                         test_line = current_line + (" " if current_line else "") + word
-                        font_obj = fitz.Font(fontname=fontname)
+                        font_obj = ScriptFont(fontname=fontname)
                         test_width = font_obj.text_length(test_line, address_font_size)
                         if test_width <= max_address_width:  # Leave margin
                             current_line = test_line
@@ -1767,7 +1777,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                     final_address_lines = address_lines.copy()
                     
                     # ✅ ADDED: Final width check for all address lines (only when solution found)
-                    font_obj = fitz.Font(fontname=fontname)
+                    font_obj = ScriptFont(fontname=fontname)
                     overflow_detected = False
                     print(f"🔍 [SOFTCOPY ADDRESS WIDTH] Final width check at {address_font_size:.1f}pt (max width: {max_address_width:.1f}pt):")
                     for line_idx, line in enumerate(final_address_lines):
@@ -1850,7 +1860,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                             total_width = 0
                             for segment_text, _, _ in segments:
                                 if segment_text:
-                                    font_obj = fitz.Font(fontname="Times-Bold" if "**" in segment_text or "__" in segment_text else "Times-Roman")
+                                    font_obj = ScriptFont(fontname="Times-Bold" if "**" in segment_text or "__" in segment_text else "Times-Roman")
                                     total_width += font_obj.text_length(segment_text, company_font_size)
                             
                             x_pos = center_x - total_width / 2
@@ -1916,7 +1926,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                                 total_width = 0
                                 for segment_text, _, _ in segments:
                                     if segment_text:
-                                        font_obj = fitz.Font(fontname="Times-Bold" if "**" in segment_text or "__" in segment_text else "Times-Roman")
+                                        font_obj = ScriptFont(fontname="Times-Bold" if "**" in segment_text or "__" in segment_text else "Times-Roman")
                                         total_width += font_obj.text_length(segment_text, address_font_size)
                                 
                                 # Apply alignment based on address_alignment setting
@@ -2015,7 +2025,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
             print(f"🔍 [SOFTCOPY] Management line overflow protection: max_width={max_width:.1f}pt")
             
             while management_font_size >= 8:  # Minimum font size
-                font_obj = fitz.Font(fontname="Times-BoldItalic")
+                font_obj = ScriptFont(fontname="Times-BoldItalic")
                 text_width = font_obj.text_length(management_line, management_font_size)
                 
                 if text_width <= max_width:
@@ -2031,7 +2041,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                 print(f"⚠️ [SOFTCOPY] Management line forced to minimum font size 8pt")
             
             # Calculate text width for centering with final font size
-            font_obj = fitz.Font(fontname="Times-BoldItalic")  # Use bold italic font
+            font_obj = ScriptFont(fontname="Times-BoldItalic")  # Use bold italic font
             text_width = font_obj.text_length(management_line, management_font_size)
             start_x = center_x - text_width / 2
 
@@ -2074,7 +2084,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
 
             # 🔍 DEBUG: Check font availability and rendering
             try:
-                test_font = fitz.Font(fontname=fontname)
+                test_font = ScriptFont(fontname=fontname)
                 print(f"🔍 [SOFTCOPY DEBUG] ISO Standard font '{fontname}' loaded successfully")
             except Exception as font_error:
                 print(f"⚠️ [SOFTCOPY DEBUG] Font '{fontname}' failed to load: {font_error}")
@@ -2088,14 +2098,14 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                 total_width = 0
                 for segment_text, _, _ in segments:
                     if segment_text:
-                        font_obj = fitz.Font(fontname="Times-Bold" if "**" in segment_text or "__" in segment_text else "Times-Roman")
+                        font_obj = ScriptFont(fontname="Times-Bold" if "**" in segment_text or "__" in segment_text else "Times-Roman")
                         total_width += font_obj.text_length(segment_text, font_size)
                 
                 start_x = center_x - total_width / 2
                 render_mixed_format_text(page, (start_x, center_y), text, font_size, color)
             else:
                 # Standard rendering for non-bold text
-                font_obj = fitz.Font(fontname=fontname)
+                font_obj = ScriptFont(fontname=fontname)
                 text_width = font_obj.text_length(text, font_size)
                 start_x = center_x - text_width / 2
 
@@ -2210,7 +2220,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                 current_line = ""
                 for word in words:
                     test_line = current_line + (" " if current_line else "") + word
-                    font_obj = fitz.Font(fontname=fontname)
+                    font_obj = ScriptFont(fontname=fontname)
                     if font_obj.text_length(test_line, font_size) <= rect.width:
                         current_line = test_line
                     else:
@@ -2245,7 +2255,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
             if scope_font_size_adjustment != 0:
                 print(f"🔍 [SCOPE HORIZONTAL] Checking horizontal overflow at increased font size: {font_size}pt")
                 
-                font_obj = fitz.Font(fontname=fontname)
+                font_obj = ScriptFont(fontname=fontname)
                 rewrapped_lines = []
                 rewrap_count = 0
                 
@@ -2388,7 +2398,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
             bullet_char_width = 0
             longest_bullet_line = None
             longest_word_count = 0
-            font_obj = fitz.Font(fontname=fontname)
+            font_obj = ScriptFont(fontname=fontname)
             
             # Find the longest bullet line by word count
             for line in lines:
@@ -2454,7 +2464,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                                    fontsize=bullet_font_size, fontname=fontname, color=color)
                     
                     # Calculate position for text after bullet
-                    font_obj = fitz.Font(fontname=fontname)
+                    font_obj = ScriptFont(fontname=fontname)
                     bullet_width = font_obj.text_length(first_word + " ", bullet_font_size)
                     text_start_x = start_x + bullet_width
                     
@@ -2475,14 +2485,14 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                         total_width = 0
                         for segment_text, _, _ in segments:
                             if segment_text:
-                                font_obj = fitz.Font(fontname="Times-Bold" if "**" in segment_text or "__" in segment_text else "Times-Roman")
+                                font_obj = ScriptFont(fontname="Times-Bold" if "**" in segment_text or "__" in segment_text else "Times-Roman")
                                 total_width += font_obj.text_length(segment_text, font_size)
                         
                         start_x = center_x - total_width / 2
                         render_mixed_format_text(page, (start_x, current_y), line, font_size, color)
                     else:
                         # Standard rendering for non-bold text
-                        font_obj = fitz.Font(fontname=fontname)
+                        font_obj = ScriptFont(fontname=fontname)
                         text_width = font_obj.text_length(line, font_size)
                         start_x = center_x - text_width / 2
                         
@@ -2505,14 +2515,14 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                         total_width = 0
                         for segment_text, _, _ in segments:
                             if segment_text:
-                                font_obj = fitz.Font(fontname="Times-Bold" if "**" in segment_text or "__" in segment_text else "Times-Roman")
+                                font_obj = ScriptFont(fontname="Times-Bold" if "**" in segment_text or "__" in segment_text else "Times-Roman")
                                 total_width += font_obj.text_length(segment_text, font_size)
                         
                         start_x = center_x - total_width / 2
                         render_mixed_format_text(page, (start_x, current_y), line, font_size, color)
                     else:
                         # Standard rendering for non-bold text
-                        font_obj = fitz.Font(fontname=fontname)
+                        font_obj = ScriptFont(fontname=fontname)
                         text_width = font_obj.text_length(line, font_size)
                         start_x = center_x - text_width / 2
                         safe_insert_text(
@@ -2702,7 +2712,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
             else:
                 # Center-aligned bold text rendering
                 center_x = (extra_line_rect.x0 + extra_line_rect.x1) / 2
-                font_obj = fitz.Font(fontname="Times-Bold")
+                font_obj = ScriptFont(fontname="Times-Bold")
                 text_width = font_obj.text_length(extra_line_text, 12)
                 start_x = center_x - text_width / 2
                 
@@ -2772,7 +2782,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
         "certification_body": "Americo",  # Always Americo
         "accreditation_body": "UAF",  # Always UAF
         "certificate_number": values.get("Certificate Number", ""),
-        "company_name": values.get("Company Name", ""),
+        "company_name": normalize_cjk_text(values.get("Company Name", "")),
         "certificate_standard": values.get("ISO Standard", ""),
         "issue_date": display_excel_date_as_is(values.get("Issue Date", "")),
         "expiry_date": display_excel_date_as_is(get_expiry_date_for_qr(values))  # ✅ NEW: Use Excel as-is logic
@@ -2822,6 +2832,7 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
         print(f"⚠️ [SOFTCOPY] Warning: Could not add QR code: {e}")
         print(f"⚠️ [SOFTCOPY] PDF will be generated without QR code")
 
+    finalize_document(doc)
     doc.save(output_pdf_path)
     doc.close()
     

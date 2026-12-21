@@ -11,3 +11,6 @@ pytesseract>=0.3.10
 opencv-python>=4.8.0
 easyocr>=1.7.0
 numpy>=1.21.0
+
+# Used to shrink the embedded CJK font (PyMuPDF doc.subset_fonts)
+fonttools
