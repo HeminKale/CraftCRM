@@ -867,8 +867,10 @@ export default function CertificateGeneratorTabExcel() {
         const sanitizedClientName = clientName.replace(/[<>:"/\\|?*]/g, '_').replace(/\s+/g, '_');
         const sanitizedISOStandard = (row.isoStandard || 'Unknown').replace(/[<>:"/\\|?*]/g, '_').replace(/\s+/g, '_');
         
-        // Extract just the number from ISO standard (e.g., "9001" from "ISO 9001:2015")
-        const isoNumber = sanitizedISOStandard.match(/\d+/)?.[0] || 'Unknown';
+        // Standard number plus edition year when typed (e.g. "9001_2015" from "ISO 9001:2015"),
+        // so 2015 and 2026 certificates of the same client never share a file name
+        const isoMatch = (row.isoStandard || '').match(/(\d{4,5}(?:-\d)?)\s*(?::\s*(\d{4}))?/);
+        const isoNumber = isoMatch ? (isoMatch[2] ? `${isoMatch[1]}_${isoMatch[2]}` : isoMatch[1]) : 'Unknown';
         
         const filename = `${sanitizedClientName}_${isoNumber}_draft.pdf`;
         

@@ -51,6 +51,8 @@ export default function CertificateSoftCopy({ tabId, tabLabel }: CertificateSoft
     { value: '', label: 'All ISO Standards' },
     { value: '9001:2015', label: 'ISO 9001:2015' },
     { value: '14001:2015', label: 'ISO 14001:2015' },
+    { value: '9001:2026', label: 'ISO 9001:2026' },
+    { value: '14001:2026', label: 'ISO 14001:2026' },
     { value: '45001:2018', label: 'ISO 45001:2018' }
   ];
 

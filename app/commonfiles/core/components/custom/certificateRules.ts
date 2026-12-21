@@ -16,3 +16,18 @@ export function getExtraLineError(isoStandard: string, extraLine: string): strin
   }
   return null;
 }
+
+/**
+ * Filename-safe standard label that keeps the edition year when the user typed one,
+ * so "ISO 9001:2015" and "ISO 9001:2026" never produce the same file name.
+ *   "ISO 9001:2015" -> "ISO_9001_2015",  "9001: 2026" -> "9001_2026",  "ISO 9001" -> "ISO_9001"
+ */
+export function standardFileLabel(isoStandard: string): string {
+  return (isoStandard || 'Unknown')
+    .trim()
+    .replace(/\s*:\s*/g, '_')
+    .replace(/[<>"/\\|?*\r\n\t]/g, '_')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '') || 'Unknown';
+}
