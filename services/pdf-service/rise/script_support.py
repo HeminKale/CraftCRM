@@ -127,7 +127,6 @@ def insert_mixed_text(page, position, text, latin_inserter, **kwargs):
         latin_font = fitz.Font(fontname=fontname)
     except Exception:
         latin_font = fitz.Font(fontname="Times-Roman")
-    bold = "bold" in str(fontname).lower()
     cjk = get_cjk_font()
     for is_cjk, run in split_runs(text):
         if is_cjk:
@@ -135,9 +134,7 @@ def insert_mixed_text(page, position, text, latin_inserter, **kwargs):
             kw = dict(kwargs)
             kw["fontname"] = CJK_FONT_ALIAS
             kw.pop("fontfile", None)
-            if bold:  # the CJK font has a single weight: fake bold with a thin outline
-                kw["render_mode"] = 2
-                kw["border_width"] = 0.04  # relative to the font size (PyMuPDF scales it)
+            # CJK text is always drawn in the regular weight (never bold)
             page.insert_text((x, y), run, **kw)
             _used_cjk = True
             x += cjk.text_length(run, fontsize)
