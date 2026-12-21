@@ -3,7 +3,7 @@
 import React, { useState, useRef } from 'react';
 import { Upload, FileSpreadsheet, Download, Loader2, AlertCircle, CheckCircle, FileText, RotateCcw, Image as ImageIcon } from 'lucide-react';
 import { useSupabase } from '../../providers/SupabaseProvider';
-import { getExtraLineError } from './certificateRules';
+import { getExtraLineError, standardFileLabel } from './certificateRules';
 
 interface ExcelRow {
   "Company Name"?: string;
@@ -90,8 +90,9 @@ export default function softCopyGeneratorExcel() {
   // Helper function to extract standard name from ISO standard
   const getStandardName = (isoStandard: string): string => {
     if (!isoStandard || isoStandard === 'N/A') return 'Unknown';
-    // Remove year if present (e.g., "ISO 27001:2022" -> "ISO_27001")
-    return isoStandard.replace(/:\d{4}$/, '').replace(/\s+/g, '_');
+    // e.g. "ISO 27001:2022" -> "ISO_27001_2022"
+    // Keep the edition year so ISO 9001:2015 and ISO 9001:2026 get different file names
+    return standardFileLabel(isoStandard);
   };
 
   // ✅ FIXED: Helper function to display Excel dates as text (no conversion)

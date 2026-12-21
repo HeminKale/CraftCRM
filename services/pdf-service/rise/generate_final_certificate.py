@@ -107,6 +107,8 @@ def extract_text_from_pdf_pypdf(pdf_path, coords):
                     # Look for ISO standard patterns
                     if "ISO 22000:2018" in page_text:
                         extracted_data[field_name] = "ISO 22000:2018"
+                    elif "ISO 9001:2026" in page_text:
+                        extracted_data[field_name] = "ISO 9001:2026"
                     elif "ISO 9001" in page_text:
                         extracted_data[field_name] = "ISO 9001:2015"
                     else:

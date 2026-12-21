@@ -143,6 +143,11 @@ ISO_STANDARDS_MAPPING = {
     "9001": "ISO 9001:2015",
     "ISO 14001": "ISO 14001:2015", 
     "14001": "ISO 14001:2015",
+    # 2026 revisions (both editions are supported; a bare number still means 2015)
+    "ISO 9001:2026": "ISO 9001:2026",
+    "9001:2026": "ISO 9001:2026",
+    "ISO 14001:2026": "ISO 14001:2026",
+    "14001:2026": "ISO 14001:2026",
     "ISO 45001": "ISO 45001:2018",
     "45001": "ISO 45001:2018",
     "ISO 50001": "ISO 50001:2018",
@@ -217,6 +222,8 @@ ISO_STANDARDS_MAPPING = {
 ISO_STANDARDS_CODES = {
     "ISO 9001:2015": "CB-MS-7842",
     "ISO 14001:2015": "CB-MS-7836", 
+    "ISO 9001:2026": "CB-MS-7842",
+    "ISO 14001:2026": "CB-MS-7836",
     "ISO 45001:2018": "CB-MS-7832",
     "ISO 22000:2018": "CB-MS-7822",
     "ISO/IEC 27001:2022": "CB-MS-7820",
@@ -232,6 +239,8 @@ ISO_STANDARDS_CODES = {
 ISO_STANDARDS_DESCRIPTIONS = {
     "ISO 9001:2015": "Quality Management System",
     "ISO 14001:2015": "Environmental Management System",
+    "ISO 9001:2026": "Quality Management System",
+    "ISO 14001:2026": "Environmental Management System",
     "ISO 45001:2018": "Occupational Health & Safety Management System",
     "ISO 50001:2018": "Energy Management System",
     "ISO 31000:2018": "Risk Management Guidelines",
@@ -263,6 +272,8 @@ ISO_STANDARDS_DESCRIPTIONS = {
 ISO_STANDARDS_DESCRIPTIONS_SPANISH = {
     "ISO 9001:2015": "el Sistema de Gestión de Calidad",
     "ISO 14001:2015": "el Sistema de gestión ambiental",
+    "ISO 9001:2026": "el Sistema de Gestión de Calidad",
+    "ISO 14001:2026": "el Sistema de gestión ambiental",
     "ISO 45001:2018": "el Sistema de gestión de seguridad y salud en el trabajo",
     "ISO 50001:2018": "el Sistema de Gestión Energética",
     "ISO 31000:2018": "Directrices para la Gestión del Riesgo",
@@ -302,6 +313,16 @@ def expand_iso_standard(iso_text: str) -> str:
     if cleaned_text in ISO_STANDARDS_MAPPING:
         return ISO_STANDARDS_MAPPING[cleaned_text]
     
+    # Year-aware match: "ISO 9001: 2026", "9001 :2026" etc. keep the year the user typed
+    # (without this, the partial match below would always fall back to the 2015 edition).
+    import re as _re
+    year_match = _re.search(r'(\d{4,5}(?:-\d)?)\s*:\s*(\d{4})', cleaned_text)
+    if year_match:
+        wanted = f"{year_match.group(1)}:{year_match.group(2)}"
+        for full_name in set(ISO_STANDARDS_MAPPING.values()):
+            if full_name.endswith(" " + wanted):
+                return full_name
+
     # If no exact match, try to find partial matches
     # This handles cases where users might enter variations
     for short_name, full_name in ISO_STANDARDS_MAPPING.items():
