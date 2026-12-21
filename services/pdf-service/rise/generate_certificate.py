@@ -225,6 +225,7 @@ ISO_STANDARDS_CODES = {
     "ISO 22301:2019": "CB-MS-7807",
     "ISO 50001:2018": "CB-MS-7814",
     "ISO 20001:2018": "CB-MS-7811",
+    "ISO/IEC 20000-1:2018": "CB-MS-7811",
 }
 
 # ISO Standards Descriptions Mapping - For separate use
@@ -1672,11 +1673,6 @@ def generate_certificate(base_pdf_path: str, output_pdf_path: str, values: Dict[
                 # Reduce Company Name font size
                 company_font_size -= 1
             
-            # ✅ UPDATED: Apply Excel font size adjustment AFTER optimization (user override)
-            if name_font_size_adjustment != 0:
-                optimized_company_font = company_font_size
-                company_font_size += name_font_size_adjustment
-                print(f"🔍 [CERTIFICATE DEBUG] Company Name Font Size adjustment AFTER optimization: {optimized_company_font}pt + {name_font_size_adjustment}pt = {company_font_size}pt")
             
             # ✅ PHASE 0: Address Line Count-Based Height Allocation
             # Determine if company name is single-line or multi-line
@@ -1754,6 +1750,13 @@ def generate_certificate(base_pdf_path: str, output_pdf_path: str, values: Dict[
             if company_font_size < 8:
                 company_font_size = 8
                 print(f"🔍 [CERTIFICATE DEBUG] Company font size set to minimum 8pt")
+
+            # Apply the user's Name Font Size adjustment LAST, after the height-fit clamp,
+            # otherwise the clamp silently undoes it (adjustment had no visible effect).
+            if name_font_size_adjustment != 0:
+                optimized_company_font = company_font_size
+                company_font_size = max(8, company_font_size + name_font_size_adjustment)
+                print(f"🔍 [CERTIFICATE DEBUG] Company Name Font Size adjustment AFTER height fit: {optimized_company_font:.1f}pt + {name_font_size_adjustment}pt = {company_font_size:.1f}pt")
             
             # ✅ REMOVED: Name Font Size adjustment now applied BEFORE optimization (see above)
             
@@ -2121,7 +2124,38 @@ def generate_certificate(base_pdf_path: str, output_pdf_path: str, values: Dict[
             
             print(f"🔍 [CERTIFICATE DEBUG] ISO Standard final rendering: text='{iso_text}', font_size={iso_font_size}pt, center=({center_x:.1f}, {center_y:.1f})")
             print(f"✅ [CERTIFICATE] ISO Standard field processed successfully")
-            
+
+            # Render the UAF accreditation code (e.g. CB-MS-7842) under the UAF logo,
+            # same positions/logic as the soft copy so draft and final match.
+            try:
+                cert_code = get_iso_standard_code(iso_standard_text)
+                if cert_code:
+                    accreditation = (values.get("Accreditation") or values.get("accreditation") or "").strip().lower()
+                    country = (values.get("Country") or values.get("country") or "").strip()
+                    if country.lower() == "other":
+                        if accreditation == "no":
+                            code_rect = fitz.Rect(335, 757, 390, 762)
+                        else:
+                            code_rect = coords["certification_code"]
+                    else:
+                        if accreditation == "no":
+                            code_rect = fitz.Rect(330, 765, 385, 770)
+                        else:
+                            code_rect = fitz.Rect(253, 765, 285, 770)
+                    safe_insert_text(
+                        page,
+                        (code_rect.x0, code_rect.y0),
+                        cert_code,
+                        fontsize=5,
+                        fontname="helv",
+                        color=(0, 0, 0)
+                    )
+                    print(f"✅ [CERTIFICATE] Certification code '{cert_code}' rendered at {code_rect}")
+                else:
+                    print(f"⚠️ [CERTIFICATE] No certification code found for ISO Standard: '{iso_standard_text}'")
+            except Exception as code_error:
+                print(f"⚠️ [CERTIFICATE] Error rendering certification code: {code_error}")
+
             # Skip the normal field processing since we handled it above
             continue
         
