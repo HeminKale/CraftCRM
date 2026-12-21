@@ -4,6 +4,7 @@ Ensures consistent font sizing between soft copy and certificate generation.
 """
 
 import fitz
+from .script_support import ScriptFont
 
 
 def calculate_optimal_font_size_with_line_breaks(text, rect, fontname, template_type, min_font_size=4, original_font_size=20):
@@ -44,7 +45,7 @@ def calculate_optimal_font_size_with_line_breaks(text, rect, fontname, template_
             
         # Find minimum font size for this line
         line_font = original_font_size
-        font_obj = fitz.Font(fontname=fontname)
+        font_obj = ScriptFont(fontname=fontname)
         
         while line_font >= min_font_size:
             line_width = font_obj.text_length(line, fontsize=line_font)
@@ -61,7 +62,7 @@ def calculate_optimal_font_size_with_line_breaks(text, rect, fontname, template_
     
     # Step 2: Check if all lines fit at this font size
     lines = []
-    font_obj = fitz.Font(fontname=fontname)
+    font_obj = ScriptFont(fontname=fontname)
     
     for line in text_lines:
         if not line.strip():
@@ -128,7 +129,7 @@ def calculate_optimal_font_size_with_line_breaks(text, rect, fontname, template_
             # Re-wrap all lines at this candidate font size
             candidate_lines = []
             candidate_total = 0
-            font_obj_mid = fitz.Font(fontname=fontname)
+            font_obj_mid = ScriptFont(fontname=fontname)
             
             for line in text_lines:
                 if not line.strip():
@@ -201,7 +202,7 @@ def calculate_standard_font_size(text, rect, fontname, template_type, min_font_s
         current_lines = []
         current_line = ""
         
-        font_obj = fitz.Font(fontname=fontname)
+        font_obj = ScriptFont(fontname=fontname)
         
         for word in words:
             test_line = current_line + (" " if current_line else "") + word
