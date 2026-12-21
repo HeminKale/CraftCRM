@@ -363,6 +363,7 @@ ISO_STANDARDS_CODES = {
     "ISO 22301:2019": "CB-MS-7807",
     "ISO 50001:2018": "CB-MS-7814",
     "ISO 20001:2018": "CB-MS-7811",
+    "ISO/IEC 20000-1:2018": "CB-MS-7811",
 }
 
 # ISO Standards Descriptions Mapping - For separate use
@@ -1408,12 +1409,6 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
                     # Reduce Company Name font size
                     company_font_size -= 1
             
-            # ✅ UPDATED: Apply Excel font size adjustment AFTER optimization (user override)
-            if name_font_size_adjustment != 0:
-                optimized_company_font = company_font_size
-                company_font_size += name_font_size_adjustment
-                print(f"🔍 [SOFTCOPY DEBUG] Company Name Font Size adjustment AFTER optimization: {optimized_company_font}pt + {name_font_size_adjustment}pt = {company_font_size}pt")
-
             # Calculate Company Name height (dynamic based on template and address lines)
             if len(final_company_lines) > 1:
                 # Multi-line: Use fixed height allocation based on template and address lines
@@ -1496,6 +1491,13 @@ def generate_softcopy(base_pdf_path: str, output_pdf_path: str, values: Dict[str
             if company_font_size < 8:
                 company_font_size = 8
                 print(f"🔍 [SOFTCOPY DEBUG] Font size limited to minimum 8pt")
+
+            # Apply the user's Name Font Size adjustment LAST, after the height-fit clamp,
+            # otherwise the clamp silently undoes it (adjustment had no visible effect).
+            if name_font_size_adjustment != 0:
+                optimized_company_font = company_font_size
+                company_font_size = max(8, company_font_size + name_font_size_adjustment)
+                print(f"🔍 [SOFTCOPY DEBUG] Company Name Font Size adjustment AFTER height fit: {optimized_company_font:.1f}pt + {name_font_size_adjustment}pt = {company_font_size:.1f}pt")
 
             # Now find font size for Address to fit in remaining space
             remaining_height = rect.height - company_height  # No margin - address starts right after company name

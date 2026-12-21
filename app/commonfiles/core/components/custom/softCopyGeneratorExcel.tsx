@@ -3,6 +3,7 @@
 import React, { useState, useRef } from 'react';
 import { Upload, FileSpreadsheet, Download, Loader2, AlertCircle, CheckCircle, FileText, RotateCcw, Image as ImageIcon } from 'lucide-react';
 import { useSupabase } from '../../providers/SupabaseProvider';
+import { getExtraLineError } from './certificateRules';
 
 interface ExcelRow {
   "Company Name"?: string;
@@ -421,6 +422,12 @@ export default function softCopyGeneratorExcel() {
       processed.errors.push('Company Name/Client Name is required');
     }
 
+    // Extra Line is mandatory for ISO 22000 and ISO/IEC 27001
+    const extraLineError = getExtraLineError(processed.isoStandard, processed.extraLine);
+    if (extraLineError) {
+      processed.errors.push(extraLineError);
+    }
+
     // Set default values for missing fields
     if (!processed.address) processed.address = 'N/A';
     if (!processed.isoStandard) processed.isoStandard = 'N/A';
@@ -433,10 +440,17 @@ export default function softCopyGeneratorExcel() {
     if (!processed.country) processed.country = '';  // ✅ ADDED: Default country to empty string
 
     // Row is valid if it has a name
-    processed.isValid = !!processed.name;
+    processed.isValid = !!processed.name && processed.errors.length === 0;
 
     return processed;
   };
+
+  // Summarise which rows failed and why (first few), so the user can fix the Excel
+  const describeInvalidRows = (rows: ProcessedRow[]): string =>
+    rows
+      .slice(0, 5)
+      .map(r => `• ${r.name || 'Unnamed row'}: ${r.errors.join('; ')}`)
+      .join('\n') + (rows.length > 5 ? `\n…and ${rows.length - 5} more` : '');
 
   // Process Excel data
   const processExcelData = async (file: File): Promise<ProcessedRow[]> => {
@@ -505,7 +519,7 @@ export default function softCopyGeneratorExcel() {
       setProgress({current: 2, total: 3, stage: 'Validating data...'});
       const invalidRows = rows.filter(row => !row.isValid);
       if (invalidRows.length > 0) {
-        setError(`${invalidRows.length} rows have validation errors. Please fix them before proceeding.`);
+        setError(`${invalidRows.length} rows have validation errors. Please fix them before proceeding. ${describeInvalidRows(invalidRows)}`);
         setIsProcessing(false);
         return;
       }
@@ -695,7 +709,7 @@ export default function softCopyGeneratorExcel() {
       setProgress({current: 2, total: 3, stage: 'Validating data...'});
       const invalidRows = rows.filter(row => !row.isValid);
       if (invalidRows.length > 0) {
-        setError(`Found ${invalidRows.length} invalid rows. Please fix the errors and try again.`);
+        setError(`Found ${invalidRows.length} invalid rows. Please fix the errors and try again. ${describeInvalidRows(invalidRows)}`);
         setIsProcessing(false);
         return;
       }
@@ -951,7 +965,7 @@ export default function softCopyGeneratorExcel() {
         <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-md">
           <div className="flex items-center gap-2 text-red-700">
             <AlertCircle className="h-5 w-5" />
-            <span>{error}</span>
+            <span className="whitespace-pre-line">{error}</span>
           </div>
         </div>
       )}

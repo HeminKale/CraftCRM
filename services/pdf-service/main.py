@@ -5,6 +5,7 @@ import requests
 from fastapi import FastAPI, File, Form, UploadFile, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from rise.generate_certificate import parse_word_form, parse_pdf_form, generate_certificate
+from rise.standards_rules import apply_accreditation_override
 from datetime import datetime, timedelta
 
 # Load environment variables from .env.local
@@ -244,6 +245,8 @@ async def generate_certificate_endpoint(
             
             
             accreditation = field_data.get("Accreditation", "").lower().strip()
+            # 20000 / 22301 are always issued as non-accredited (no IAF logo)
+            accreditation = apply_accreditation_override(field_data, accreditation)
             country = field_data.get("Country", "").strip()  # ✅ ADDED: Country parameter
             
             # Calculate estimated lines for Scope (approximate calculation)
@@ -681,6 +684,9 @@ async def generate_softcopy_endpoint(
             # Note: Logo is already extracted from Excel data (soft_copy_data) above, don't overwrite it
             size = values.get("Size", "").lower().strip()
             accreditation = values.get("Accreditation", "").lower().strip()
+            # 20000 / 22301 are always issued as non-accredited (no IAF logo)
+            accreditation = apply_accreditation_override(values, accreditation)
+            field_data["Accreditation"] = values["Accreditation"]
             # logo is already set from soft_copy_data.get("Logo", "") on line 552, don't overwrite
             country = values.get("Country", "").strip()  # ✅ ADDED: Country parameter
             
@@ -1047,6 +1053,9 @@ async def generate_printable(
             # Get Size, Accreditation, Logo, and Country from the form data
             size_lower = size.lower().strip() if size else ""
             accreditation_lower = accreditation.lower().strip() if accreditation else ""
+            # 20000 / 22301 are always issued as non-accredited (no IAF logo)
+            accreditation_lower = apply_accreditation_override(values, accreditation_lower)
+            field_data["Accreditation"] = values["Accreditation"]
             logo_lower = logo.lower().strip() if logo else ""
             country_lower = country.lower().strip() if country else ""  # ✅ ADDED: Country parameter
             
@@ -1341,6 +1350,8 @@ async def generate_certificate_json_endpoint(
         raw_size = field_data.get("Size", "")
         size = raw_size.lower().strip()
         accreditation = field_data.get("Accreditation", "").lower().strip()
+        # 20000 / 22301 are always issued as non-accredited (no IAF logo)
+        accreditation = apply_accreditation_override(field_data, accreditation)
         logo = field_data.get("Logo", "").lower().strip()
         country = field_data.get("Country", "").strip()
         estimated_lines = max(1, (scope_words * 8) // 60)
