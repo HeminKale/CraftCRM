@@ -353,16 +353,16 @@ ISO_STANDARDS_MAPPING = {
 
 # ISO Standards Code Mapping - For certification codes
 ISO_STANDARDS_CODES = {
-    "ISO 9001:2015": "CM-MS-7842",
-    "ISO 14001:2015": "CM-MS-7836", 
-    "ISO 45001:2018": "CM-MS-7832",
-    "ISO 22000:2018": "CM-MS-7822",
-    "ISO/IEC 27001:2022": "CM-MS-7820",
-    "ISO 37001:2016": "CM-MS-7804",
-    "ISO 37001:2025": "CM-MS-7804",
-    "ISO 22301:2019": "CM-MS-7807",
-    "ISO 50001:2018": "CM-MS-7814",
-    "ISO 20001:2018": "CM-MS-7811",
+    "ISO 9001:2015": "CB-MS-7842",
+    "ISO 14001:2015": "CB-MS-7836", 
+    "ISO 45001:2018": "CB-MS-7832",
+    "ISO 22000:2018": "CB-MS-7822",
+    "ISO/IEC 27001:2022": "CB-MS-7820",
+    "ISO 37001:2016": "CB-MS-7804",
+    "ISO 37001:2025": "CB-MS-7804",
+    "ISO 22301:2019": "CB-MS-7807",
+    "ISO 50001:2018": "CB-MS-7814",
+    "ISO 20001:2018": "CB-MS-7811",
 }
 
 # ISO Standards Descriptions Mapping - For separate use
@@ -461,7 +461,7 @@ def expand_iso_standard(iso_text: str) -> str:
 def get_iso_standard_code(iso_standard: str) -> str:
     """
     Get the certification code for a given ISO standard.
-    Example: "ISO 9001:2015" -> "CM-MS-7842"
+    Example: "ISO 9001:2015" -> "CB-MS-7842"
     Returns empty string if no code mapping exists.
     """
     if not iso_standard:
